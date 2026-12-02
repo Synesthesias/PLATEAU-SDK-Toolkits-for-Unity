@@ -223,11 +223,13 @@ namespace PlateauToolkit.Rendering
         void UpdateLights()
         {
             m_Time = CombineDateAndTime();
-            m_Time = m_Time.ToUniversalTime();
+            // m_Time は m_TimeZone の現地時刻。実行 PC のタイムゾーンに依存させず UTC にする
+            DateTime utc = m_Time.AddHours(-m_TimeZone);
 
-            Vector3 sunDir = CalculateSunDirection(m_Time, m_Location.x, m_Location.y);
-            Vector3 moonDir = CalculateMoonDirection(m_Time, m_Location.x, m_Location.y);
-            m_SunTargetRot = Quaternion.Euler(sunDir);
+            Vector3 sunDir = CalculateSunDirection(utc, m_Location.x, m_Location.y);
+            Vector3 moonDir = CalculateMoonDirection(utc, m_Location.x, m_Location.y);
+            // ライトは太陽から地上へ向かうので、太陽の方位の反対を向ける
+            m_SunTargetRot = Quaternion.Euler(sunDir.x, sunDir.y + 180f, 0f);
             m_MoonTargetRot = Quaternion.Euler(moonDir);
 
 #if UNITY_HDRP
@@ -572,8 +574,7 @@ namespace PlateauToolkit.Rendering
         public string GetTimeString()
         {
             // Return 23:59 format from m_time which is DateTime
-            DateTime localTime = m_Time.ToLocalTime();
-            return localTime.ToString("HH:mm");
+            return m_Time.ToString("HH:mm");
 
         }
         DateTime CombineDateAndTime()
@@ -595,12 +596,12 @@ namespace PlateauToolkit.Rendering
 
             try
             {
-                combinedDateTime = new DateTime(year, month, day, hour, minute, second, m_TimeZone);
+                combinedDateTime = new DateTime(year, month, day, hour, minute, second);
             }
             catch
             {
 
-                combinedDateTime = DateTime.Now;
+                combinedDateTime = DateTime.UtcNow.AddHours(m_TimeZone);
             }
 
             return combinedDateTime;
@@ -608,15 +609,17 @@ namespace PlateauToolkit.Rendering
 
         public Vector3 CalculateSunDirection(DateTime dateTime, float latitude, float longitude)
         {
-            double julianDate = dateTime.ToOADate() + 2415018.5;
+            // dateTime は UTC。ユリウス日は 0h UT で取り、時刻は下で 1 回だけ加える
+            double julianDate = dateTime.Date.ToOADate() + 2415018.5;
 
-            double julianCenturies = julianDate / 36525.0;
+            // ユリウス世紀は J2000.0 (JD 2451545.0) 起点
+            double julianCenturies = (julianDate - 2451545.0) / 36525.0;
             double siderealTimeHours = 6.6974 + 2400.0513 * julianCenturies;
             double siderealTimeUT = siderealTimeHours +
                 (366.2422 / 365.2422) * dateTime.TimeOfDay.TotalHours;
             double siderealTime = siderealTimeUT * 15 + longitude;
             julianDate += dateTime.TimeOfDay.TotalHours / 24.0;
-            julianCenturies = julianDate / 36525.0;
+            julianCenturies = (julianDate - 2451545.0) / 36525.0;
             double meanLongitude = NormalizeAngle(k_Deg2Rad * (280.466 + 36000.77 * julianCenturies));
             double meanAnomaly = NormalizeAngle(k_Deg2Rad * (357.529 + 35999.05 * julianCenturies));
             double equationOfCenter = k_Deg2Rad * ((1.915 - 0.005 * julianCenturies) *
@@ -628,8 +631,9 @@ namespace PlateauToolkit.Rendering
                 Math.Cos(obliquity) * Math.Sin(elipticalLongitude),
                 Math.Cos(elipticalLongitude));
             double declination = Math.Asin(
-                Math.Sin(rightAscension) * Math.Sin(obliquity));
-            double hourAngle = rightAscension - NormalizeAngle(siderealTime * Math.PI / 180.0);
+                Math.Sin(elipticalLongitude) * Math.Sin(obliquity));
+            // 時角 = 地方恒星時 - 赤経（西回りが正）
+            double hourAngle = NormalizeAngle(siderealTime * Math.PI / 180.0) - rightAscension;
 
             if (hourAngle > Math.PI)
             {
