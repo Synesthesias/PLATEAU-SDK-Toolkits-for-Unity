@@ -1,0 +1,15 @@
+{
+    "name": "PlateauToolkit.Rendering.Tests",
+    "rootNamespace": "PlateauToolkit.Rendering.Tests",
+    "references": [
+        "PlateauToolkit.Rendering"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "autoReferenced": false
+}
