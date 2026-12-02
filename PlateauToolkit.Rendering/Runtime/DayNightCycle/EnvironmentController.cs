@@ -601,7 +601,7 @@ namespace PlateauToolkit.Rendering
             catch
             {
 
-                combinedDateTime = DateTime.Now;
+                combinedDateTime = DateTime.UtcNow.AddHours(m_TimeZone);
             }
 
             return combinedDateTime;
